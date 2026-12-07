@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en" translate="no">
+<head>
+<meta charset="utf-8"><meta name="google" content="notranslate">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Evil Twin WIPS</title>
+<style>
+:root{--bg:#eef1f0;--ink:#14201f;--mut:#5d6b69;--line:#cdd6d4;--card:#fff;--teal:#0e6b63;--red:#c8321f;--amb:#b87a06;--grn:#2e7d4f}
+@media(prefers-color-scheme:dark){:root{--bg:#101716;--ink:#e6eeec;--mut:#8da09d;--line:#2b3836;--card:#18211f;--teal:#3fb5a8;--red:#ff6b57;--amb:#e3a73a;--grn:#5cc58a}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+header{display:flex;justify-content:space-between;align-items:center;padding:14px 20px;border-bottom:1px solid var(--line)}
+h1{font-size:18px;margin:0}h2{font-size:15px;margin:0 0 8px}
+main{max-width:1180px;margin:0 auto;padding:16px 20px;display:grid;gap:16px}
+.banner{padding:18px 20px;border-radius:6px;font-size:20px;font-weight:600;background:var(--grn);color:#fff}
+.banner.threat{background:var(--red);animation:pulse 1s 3}.banner small{display:block;font-size:13px;font-weight:400;opacity:.9}
+@keyframes pulse{50%{opacity:.55}}@media(prefers-reduced-motion:reduce){.banner.threat{animation:none}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:14px;overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--mut);font-weight:600}.mono{font-family:Consolas,monospace;font-size:12.5px}
+.bar{height:6px;background:var(--line);border-radius:3px;width:90px;margin-top:4px}.bar i{display:block;height:100%;border-radius:3px}
+.tag{padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600;color:#fff;white-space:nowrap}
+.SAFE{background:var(--grn)}.EVIL_TWIN,.BLACKLISTED{background:var(--red)}.SUSPICIOUS{background:var(--amb)}.UNMONITORED{background:var(--mut)}
+button{font:inherit;padding:4px 10px;border-radius:4px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+button.t{border-color:var(--grn);color:var(--grn)}button.b{border-color:var(--red);color:var(--red)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:800px){.grid2{grid-template-columns:1fr}}
+.ok{color:var(--grn)}.bad{color:var(--red)}.unk{color:var(--mut)}li{margin:4px 0}ul{padding-left:18px;margin:0}
+#login{max-width:340px;margin:12vh auto;display:grid;gap:10px}input{font:inherit;padding:8px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink)}
+.hide{display:none!important}.err{color:var(--red);min-height:1.2em}
+</style></head>
+<body>
+<section id="login" class="card hide">
+  <h1>Evil Twin WIPS</h1>
+  <input id="u" placeholder="Username" autocomplete="username">
+  <input id="p" type="password" placeholder="Password" autocomplete="current-password">
+  <button id="go">Sign in</button><div class="err" id="err"></div>
+</section>
+<div id="app" class="hide">
+<header><h1>Evil Twin WIPS</h1>
+  <div><span id="who" class="unk"></span> <a href="/api/export.csv">Export events</a> <button id="out">Sign out</button></div></header>
+<main>
+  <div id="banner" class="banner"></div>
+  <div class="card"><h2>Access points in range</h2>
+    <table><thead><tr><th>SSID / BSSID</th><th>Status and risk</th><th>Why</th><th>Signal</th><th>Security</th><th id="actH">Action</th></tr></thead><tbody id="rows"></tbody></table></div>
+  <div class="grid2">
+    <div class="card"><h2>Network integrity (after connecting)</h2><ul id="l3"></ul></div>
+    <div class="card"><h2>Recent events</h2><ul id="ev"></ul></div>
+  </div>
+</main></div>
+<script>
+const $=id=>document.getElementById(id);let role="viewer",timer;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+async function api(path,body){const r=await fetch(path,body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{});
+  if(r.status===401&&path!=="/api/login"){showLogin();throw 0}return r}
+function showLogin(){clearInterval(timer);$("app").classList.add("hide");$("login").classList.remove("hide")}
+async function boot(){const r=await fetch("/api/me");if(!r.ok)return showLogin();
+  const m=await r.json();role=m.role;$("who").textContent=m.user+" ("+m.role+")";
+  $("login").classList.add("hide");$("app").classList.remove("hide");$("actH").classList.toggle("hide",role!=="admin");
+  refresh();timer=setInterval(refresh,2500)}
+$("go").onclick=async()=>{const r=await api("/api/login",{user:$("u").value,password:$("p").value});
+  if(r.ok){$("p").value="";boot()}else $("err").textContent=(await r.json()).error};
+$("p").onkeydown=e=>{if(e.key==="Enter")$("go").click()};
+$("out").onclick=async()=>{await api("/api/logout",{});showLogin()};
+async function act(path,bssid){await api(path,{bssid});refresh()}
+window.act=act;
+async function refresh(){try{
+  const s=await (await api("/api/live-scan")).json();
+  const b=$("banner");b.className="banner"+(s.threats?" threat":"");
+  b.innerHTML=s.threats?`${s.threats} threat${s.threats>1?"s":""} detected<small>Connected hosts are disconnected automatically.</small>`
+    :`No active threats<small>${s.nets.length} access points scanned</small>`;
+  $("rows").innerHTML=s.nets.map(n=>{const c=n.score>=60?"var(--red)":n.score>=30?"var(--amb)":"var(--grn)";
+    return `<tr><td><b>${esc(n.ssid)}</b>${n.connected?" (connected)":""}<div class="mono">${esc(n.bssid)}</div></td>
+    <td><span class="tag ${n.status}">${n.status}</span><div class="bar"><i style="width:${n.score}%;background:${c}"></i></div>${n.score}/100</td>
+    <td><ul>${n.reasons.map(r=>`<li>${esc(r)}</li>`).join("")}</ul></td>
+    <td>${n.signal}%<div class="mono">mean ${n.rssi_mean} sd ${n.rssi_sd}</div></td>
+    <td>${esc(n.auth)}<div class="mono">ch ${n.channel} ${esc(n.radio)}</div></td>
+    ${role==="admin"?`<td><button class="t" onclick="act('/api/trust','${n.bssid}')">Trust</button> <button class="b" onclick="act('/api/mitigate','${n.bssid}')">Block</button> <button onclick="act('/api/reset','${n.bssid}')">Reset</button></td>`:""}</tr>`}).join("")
+    ||'<tr><td colspan="6">No networks found. Turn on Wi-Fi and wait for the next scan.</td></tr>';
+  $("l3").innerHTML=s.layer3.length?s.layer3.map(c=>`<li class="${c.ok===true?"ok":c.ok===false?"bad":"unk"}"><b>${esc(c.name)}</b>: ${c.ok===true?"pass":c.ok===false?"FAIL":"unknown"}<div class="mono">${esc(c.detail)}</div></li>`).join("")
+    :"<li class='unk'>Connect to a Wi-Fi network to run these checks.</li>";
+  const ev=await (await api("/api/events")).json();
+  $("ev").innerHTML=ev.slice(0,12).map(e=>`<li class="${e[1]==="CRITICAL"?"bad":""}">${new Date(e[0]*1000).toLocaleTimeString()} ${esc(e[3])}</li>`).join("")||"<li class='unk'>No events yet.</li>";
+}catch(e){}}
+boot();
+</script></body></html>
