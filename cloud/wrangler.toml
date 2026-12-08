@@ -1,0 +1,12 @@
+name = "evil-twin-wips-live"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+# Created with: npx wrangler kv namespace create WIPS_KV
+# Paste the id it prints below.
+kv_namespaces = [
+  { binding = "WIPS_KV", id = "REPLACE_WITH_KV_NAMESPACE_ID" }
+]
+
+# Set with: npx wrangler secret put API_KEY
+# (do not put the real key in this file)

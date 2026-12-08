@@ -1,7 +1,7 @@
 """Scan loop, threat classification, active defense, layer-3 monitor."""
 import ctypes, json, os, threading, time, urllib.parse, urllib.request
 from collections import Counter
-from . import netchecks, scanner
+from . import cloudsync, netchecks, scanner
 from .scoring import RssiTracker, classify
 
 THREATS = {"EVIL_TWIN", "BLACKLISTED"}
@@ -49,6 +49,7 @@ class Engine:
         nets.sort(key=lambda x: -x["score"])
         with self.lock:
             self.snap = {"nets": nets, "connected": cb, "ts": time.time()}
+        cloudsync.push(self.cfg, self.snapshot())
 
     def _defend(self, n):
         if n["bssid"] not in self.notified:
