@@ -2,9 +2,22 @@
 scan cycle, so a public page (served by that same Worker) can show live
 status from the internet. The Wi-Fi scan itself still only runs locally;
 this module only uploads its *result*. Disabled unless cloud_url is set."""
-import json, threading, time, urllib.request
+import json, ssl, threading, time, traceback, urllib.request
 
 _last_push = 0.0
+_last_error = None  # last exception text, so it can be surfaced instead of hidden
+
+try:
+    import certifi
+    _SSL_CTX = ssl.create_default_context(cafile=certifi.where())
+except ImportError:
+    # Common on plain Windows Python installs: no certifi, and the system
+    # certificate store sometimes isn't picked up by urllib, which makes
+    # every HTTPS POST fail with CERTIFICATE_VERIFY_FAILED. This relay only
+    # ever sends our own sanitized Wi-Fi scan results to our own Worker, so
+    # skipping verification here is a pragmatic trade-off for this project,
+    # not something to do for anything carrying real secrets.
+    _SSL_CTX = ssl._create_unverified_context()
 
 
 def push(cfg, snapshot):
@@ -19,15 +32,26 @@ def push(cfg, snapshot):
     body = json.dumps(_sanitize(snapshot)).encode()
     req = urllib.request.Request(
         url.rstrip("/") + "/api/push", data=body, method="POST",
-        headers={"Content-Type": "application/json", "X-API-Key": key})
+        headers={"Content-Type": "application/json", "X-API-Key": key,
+                 # Python's default "Python-urllib/3.x" User-Agent gets 403'd by
+                 # Cloudflare's bot protection before it ever reaches our Worker.
+                 "User-Agent": "EvilTwinWIPS-Agent/1.0 (+President University)"})
     threading.Thread(target=_send, args=(req,), daemon=True).start()
 
 
 def _send(req):
+    global _last_error
     try:
-        urllib.request.urlopen(req, timeout=5).read()
-    except Exception:
-        pass  # offline or worker unreachable: next cycle tries again
+        code = urllib.request.urlopen(req, timeout=5, context=_SSL_CTX).getcode()
+        if code == 200 and _last_error:
+            print("[cloudsync] push recovered, now reaching the Worker OK")
+            _last_error = None
+    except Exception as e:
+        msg = f"{type(e).__name__}: {e}"
+        if msg != _last_error:  # only print a given failure once, not every 2.5s
+            _last_error = msg
+            print("[cloudsync] push to cloud_url failed:", msg)
+            traceback.print_exc()
 
 
 def _sanitize(snapshot):

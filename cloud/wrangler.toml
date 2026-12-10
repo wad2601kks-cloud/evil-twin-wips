@@ -5,7 +5,7 @@ compatibility_date = "2026-11-01"
 # Created with: npx wrangler kv namespace create WIPS_KV
 # Paste the id it prints below.
 kv_namespaces = [
-  { binding = "WIPS_KV", id = "REPLACE_WITH_KV_NAMESPACE_ID" }
+  { binding = "WIPS_KV", id = "4ca3dd41661d4184a36c16c9752926ce" }
 ]
 
 # Set with: npx wrangler secret put API_KEY
